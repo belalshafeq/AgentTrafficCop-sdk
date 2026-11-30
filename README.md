@@ -28,12 +28,23 @@ Use normalize_volatile_metadata=False for 1.x strict hashing; migrate with a new
 run ID. Nested fields are preserved. Low-level client/LocalGuard defaults do not
 change. Unknown-cost exceptions retain holds; they are never settled as zero.
 
+## SDK 2.7.0: safer setup paths
+
+SDK 2.7.0 adds a complete local LangGraph loop demo (`atc init --framework langgraph-demo`), a read-only hosted preflight (`atc hosted check`),
+and clearer fail-closed hosted examples. The local graph uses a harmless mock
+action and no LLM/provider call; its repeated action is blocked before mock
+action execution. Hosted examples hash payloads by default and report the
+checked action, decision, reason, and run ID. A LangGraph wrapper can protect
+only the node you explicitly wrap; it does not intercept every model/tool call.
+See [CHANGELOG.md](CHANGELOG.md) for the release history and
+[DOGFOOD.md](DOGFOOD.md) for a provider-free validation checklist.
+
 ## Install
 
 Python **3.11+**:
 
 ```bash
-python -m pip install --upgrade 'agenttrafficcop==2.5.0'
+python -m pip install --upgrade 'agenttrafficcop==2.7.0'
 python -c "from importlib.metadata import version; print(version('agenttrafficcop'))"
 ```
 
@@ -42,37 +53,74 @@ framework extras have their own requirements.
 
 ## CLI setup and deployment checks
 
-`atc init` interactively generates a small hosted Guard example, an environment
-variable template, and setup notes. Choose `python` or `langgraph`; no secret is
-requested or written. Review the generated files and inject `ATC_API_KEY` from
-your secret manager/environment before running them:
+`atc init` starts with a no-credentials local demo by default. It needs no
+account, network, LLM, or provider key; install the SDK and run the generated
+script to see repeated actions blocked before the demo action executes. For a
+complete local LangGraph loop, choose `langgraph-demo`; it needs the optional
+LangGraph extra but no account, hosted service, provider key, or LLM at runtime.
+Choose `python` or `langgraph` for hosted integrations. Hosted setup defaults to
+the AgentTrafficCop API, generates a minimal example and `.env.example`, and
+never requests or writes a real secret:
 
 ```bash
 atc init
-# Or generate without prompts:
-atc init --framework python --url https://your-atc-host --output ./atc-example
+# Or select a setup directly:
+atc init --framework local --output ./atc-local
+atc init --framework langgraph-demo --output ./atc-langgraph-demo
+atc init --framework python --output ./atc-hosted
+atc init --framework langgraph --output ./atc-langgraph
 ```
 
-Generated files are not overwritten unless you explicitly pass `--force`.
+For the complete no-provider LangGraph example, install the optional extra and
+run the generated script:
 
-For the optional provider gateway, `atc gateway init` fetches currently priced
-models and generates a secret-safe `.env.example` plus run instructions. It does
-not fetch or write your provider key. After loading `ATC_API_KEY` and the chosen
-provider key from a secret manager or local environment, `atc gateway test`
-asks before making one small real provider request; `atc gateway models` lists
-available model rates. The test sets a per-run USD budget, a 512-token ceiling
-and 400-token warning threshold before sending (override with `--token-limit`,
-`--token-alert-at`, or the generated env vars), and limits output tokens. Provider
-billing and final token usage can still exceed admission estimates. OpenAI BYOK
-keys are sent only with the HTTPS request; Groq/Anthropic keys are stored in the
-ATC encrypted credential vault for that ATC API key before the live test (remove
-with `DELETE /v1/provider-credentials/{provider}` when no longer needed):
+```bash
+python -m pip install 'agenttrafficcop[langgraph]==2.7.0'
+python ./atc-langgraph-demo/atc_langgraph_demo.py
+```
+
+Expected: two harmless mock actions run after approval; the third repeated
+action is blocked before the mock tool executes. No account, ATC key, network at
+runtime, LLM, or provider key is needed.
+
+`atc hosted check` is a read-only preflight: it checks `/health` and authenticated
+`/v1/usage`, without routing an action or consuming a hosted check. Set
+`ATC_API_KEY` in the environment first; never pass it as a CLI argument. The
+hosted Python sample performs one explicit deterministic check; it does not call
+an LLM or provider and may count as one hosted check. The hosted LangGraph output
+is a node wrapper to register in an existing graph, not a standalone app. Both
+examples use hash-only action payloads; the hosted Python example prints a run
+ID, and the dashboard run timeline shows the decision, reason, and payload hash
+for checks actually sent to ATC. Unwrapped tool calls are not included. Generated
+files are not overwritten unless you pass `--force`. See
+[DOGFOOD.md](DOGFOOD.md) for a provider-free validation checklist.
+
+After securely setting `ATC_API_KEY`, run `atc hosted check`. It verifies
+`/health` and authenticated `/v1/usage` without sending an action or consuming a
+hosted check. Missing or rejected credentials and an unavailable service produce
+different guidance; the key is never printed. This preflight makes no
+provider/model call.
+
+For the optional provider gateway, `atc gateway init` fetches current priced
+models and creates a `.env.example`, setup guide, and provider-specific runnable
+example. `atc gateway check` verifies service health and model pricing without
+sending provider credentials, setting a budget, or making a provider request.
+`atc gateway test` and the generated example each make a real provider request
+and may incur charges; choose one, only when ready. The test sets a per-run USD
+budget, a 512-token ceiling and 400-token warning threshold before sending
+(override with `--token-limit`, `--token-alert-at`, or generated env vars) and
+limits output tokens. Provider billing and final token usage can still exceed
+admission estimates. OpenAI BYOK keys are sent only with the HTTPS request;
+Groq/Anthropic keys are stored in the ATC encrypted credential vault for that
+ATC API key before a live request (remove with
+`DELETE /v1/provider-credentials/{provider}` when no longer needed):
 
 ```bash
 atc gateway init
-# Review the generated files, then load secrets into your environment.
-atc gateway models --provider openai
-atc gateway test  # asks for confirmation; a real provider request may cost money
+atc gateway check --provider openai --model gpt-4o-mini  # no provider call
+# After loading secrets, choose ONE live request path:
+atc gateway test  # confirmed, small call; may incur provider charges
+# Or run the generated atc_gateway_example.py instead.
 ```
 
 For Kubernetes installs, `atc doctor` checks the ATC namespace/deployment,
@@ -676,7 +724,7 @@ sync/async helper. No PyPI version change is required for the HTTP endpoint.
 Install the versioned SDK and the optional LangGraph extra:
 
 ```bash
-python -m pip install 'agenttrafficcop[langgraph]==2.5.0'
+python -m pip install 'agenttrafficcop[langgraph]==2.7.0'
 ```
 
 ```python
@@ -687,11 +735,13 @@ graph.add_node("reviewer", guarded_node(
     reviewer_fn, guard=guard, sender="coder", recipient="reviewer",
     session_id=lambda state: state["run_id"],
     payload=lambda state: {"draft": state["draft"]},
+    hash_only=True,
     raise_on_trip=True,
 ))
 ```
 
-Only wrapped nodes are protected. Keep exceptions propagating so failed checks
+`hash_only=True` sends a digest instead of the raw payload and cannot be combined
+with separate `metadata`. Only wrapped nodes are protected. Keep exceptions propagating so failed checks
 stop execution. To pause a circuit-breaker trip for a dashboard review, compile
 with a **durable LangGraph checkpointer** (for example, a production
 database-backed saver) and enable the built-in ATC verifier:
@@ -722,7 +772,7 @@ approve that exact review in the dashboard before pressing Enter. No model
 provider or external tool is called:
 
 ```bash
-python -m pip install 'agenttrafficcop[langgraph]==2.5.0' 'langgraph-checkpoint-sqlite>=3.1.3,<3.2.0'
+python -m pip install 'agenttrafficcop[langgraph]==2.7.0' 'langgraph-checkpoint-sqlite>=3.1.3,<3.2.0'
 export ATC_URL='https://api.agenttrafficcop.com'
 export ATC_API_KEY='your-server-issued-key'
 python examples/langgraph_native_review.py
@@ -748,7 +798,7 @@ reservations. Use direct checks for unexposed options.
 ### Legacy AutoGen
 
 ```bash
-python -m pip install 'agenttrafficcop[autogen]==2.5.0'
+python -m pip install 'agenttrafficcop[autogen]==2.7.0'
 ```
 
 This legacy adapter supports only `pyautogen==0.2.35`, not AgentChat or AG2.
