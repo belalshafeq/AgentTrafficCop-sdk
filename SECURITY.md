@@ -25,8 +25,8 @@ This public repository distributes the AgentTrafficCop Python SDK and related do
 
 Security reports may also concern the hosted service at:
 
-- https://agenttrafficcop.com
-- https://api.agenttrafficcop.com
+- [https://agenttrafficcop.com](https://agenttrafficcop.com)
+- [https://api.agenttrafficcop.com](https://api.agenttrafficcop.com)
 
 The controls below describe SDK and hosted backend behavior where indicated. Installing the SDK alone does not provide every server-side control.
 
