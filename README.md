@@ -28,6 +28,17 @@ Use normalize_volatile_metadata=False for 1.x strict hashing; migrate with a new
 run ID. Nested fields are preserved. Low-level client/LocalGuard defaults do not
 change. Unknown-cost exceptions retain holds; they are never settled as zero.
 
+## SDK 2.8.0: LangGraph setup and diagnostics
+
+SDK 2.8.0 adds `atc langgraph check` for dependency, checkpoint-hint, and
+read-only hosted API diagnostics. `atc init --framework langgraph` now generates
+a runnable sample graph with a stable run ID, a task-specific hash-only action,
+and an explicit fail-closed guard boundary. Only that wrapped node is checked;
+there is no global interception. The durable SQLite human-review example now
+reports rejected actions clearly, and its offline smoke verifies resume across
+checkpoint database reopen. These are setup aids, not proof of deployment
+durability or external developer validation.
+
 ## SDK 2.7.0: safer setup paths
 
 SDK 2.7.0 adds a complete local LangGraph loop demo (`atc init --framework langgraph-demo`), a read-only hosted preflight (`atc hosted check`),
@@ -39,12 +50,28 @@ only the node you explicitly wrap; it does not intercept every model/tool call.
 See [CHANGELOG.md](CHANGELOG.md) for the release history and
 [DOGFOOD.md](DOGFOOD.md) for a provider-free validation checklist.
 
+## LangGraph hosted preflight
+
+For the hosted LangGraph example, run `atc langgraph check` after installing
+the `langgraph` extra and setting `ATC_API_KEY` securely. It checks the optional
+SQLite checkpointer dependency and reports the checkpoint backend hint you
+supply with `ATC_LANGGRAPH_CHECKPOINTER` (`memory`, `sqlite`, `postgres`, or
+`custom`). This environment variable is diagnostic only; it does not configure
+your graph's saver.
+It then performs the same read-only health/key preflight as `atc hosted check`;
+no action is routed and no hosted check is consumed. Without a key it skips all
+network access and exits nonzero. The CLI cannot inspect your compiled graph,
+prove that the selected checkpointer is durable, or verify restart/resume
+behavior: test that behavior in your deployment. An unconfigured or in-memory
+checkpoint does not survive process restart. Only explicitly wrapped nodes are
+checked; this does not globally intercept tools or model calls.
+
 ## Install
 
 Python **3.11+**:
 
 ```bash
-python -m pip install --upgrade 'agenttrafficcop==2.7.0'
+python -m pip install --upgrade 'agenttrafficcop==2.8.0'
 python -c "from importlib.metadata import version; print(version('agenttrafficcop'))"
 ```
 
@@ -75,7 +102,7 @@ For the complete no-provider LangGraph example, install the optional extra and
 run the generated script:
 
 ```bash
-python -m pip install 'agenttrafficcop[langgraph]==2.7.0'
+python -m pip install 'agenttrafficcop[langgraph]==2.8.0'
 python ./atc-langgraph-demo/atc_langgraph_demo.py
 ```
 
@@ -83,23 +110,20 @@ Expected: two harmless mock actions run after approval; the third repeated
 action is blocked before the mock tool executes. No account, ATC key, network at
 runtime, LLM, or provider key is needed.
 
-`atc hosted check` is a read-only preflight: it checks `/health` and authenticated
-`/v1/usage`, without routing an action or consuming a hosted check. Set
-`ATC_API_KEY` in the environment first; never pass it as a CLI argument. The
-hosted Python sample performs one explicit deterministic check; it does not call
-an LLM or provider and may count as one hosted check. The hosted LangGraph output
-is a node wrapper to register in an existing graph, not a standalone app. Both
-examples use hash-only action payloads; the hosted Python example prints a run
-ID, and the dashboard run timeline shows the decision, reason, and payload hash
-for checks actually sent to ATC. Unwrapped tool calls are not included. Generated
-files are not overwritten unless you pass `--force`. See
-[DOGFOOD.md](DOGFOOD.md) for a provider-free validation checklist.
+`atc hosted check` is a read-only preflight: after you set `ATC_API_KEY` in the
+environment, it verifies `/health` and authenticated `/v1/usage` without routing
+an action or consuming a hosted check. Missing or rejected credentials and an
+unavailable service produce different guidance; the key is never printed. The
+preflight makes no provider/model call. Never pass the key as a CLI argument.
 
-After securely setting `ATC_API_KEY`, run `atc hosted check`. It verifies
-`/health` and authenticated `/v1/usage` without sending an action or consuming a
-hosted check. Missing or rejected credentials and an unavailable service produce
-different guidance; the key is never printed. This preflight makes no
-provider/model call.
+The hosted Python sample performs one explicit deterministic check; it does not
+call an LLM or provider and may count as one hosted check. The generated hosted
+LangGraph script builds and runs a small sample graph with a harmless placeholder
+node; it is a starting point, not a production deployment. Both use hash-only
+action payloads, and the hosted examples report the decision and reason. Only
+explicitly guarded paths are checked; the SDK does not intercept unwrapped tool
+calls. Generated files are not overwritten unless you pass `--force`. See
+[DOGFOOD.md](DOGFOOD.md) for a provider-free validation checklist.
 
 For the optional provider gateway, `atc gateway init` fetches current priced
 models and creates a `.env.example`, setup guide, and provider-specific runnable
@@ -724,7 +748,7 @@ sync/async helper. No PyPI version change is required for the HTTP endpoint.
 Install the versioned SDK and the optional LangGraph extra:
 
 ```bash
-python -m pip install 'agenttrafficcop[langgraph]==2.7.0'
+python -m pip install 'agenttrafficcop[langgraph]==2.8.0'
 ```
 
 ```python
@@ -772,7 +796,7 @@ approve that exact review in the dashboard before pressing Enter. No model
 provider or external tool is called:
 
 ```bash
-python -m pip install 'agenttrafficcop[langgraph]==2.7.0' 'langgraph-checkpoint-sqlite>=3.1.3,<3.2.0'
+python -m pip install 'agenttrafficcop[langgraph]==2.8.0' 'langgraph-checkpoint-sqlite>=3.1.3,<3.2.0'
 export ATC_URL='https://api.agenttrafficcop.com'
 export ATC_API_KEY='your-server-issued-key'
 python examples/langgraph_native_review.py
@@ -798,7 +822,7 @@ reservations. Use direct checks for unexposed options.
 ### Legacy AutoGen
 
 ```bash
-python -m pip install 'agenttrafficcop[autogen]==2.7.0'
+python -m pip install 'agenttrafficcop[autogen]==2.8.0'
 ```
 
 This legacy adapter supports only `pyautogen==0.2.35`, not AgentChat or AG2.
