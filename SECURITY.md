@@ -79,6 +79,14 @@ Keep raw API keys private. Do not embed them in public repositories, browser cod
 
 Operators who configure keys through environment variables must also secure those values and the systems that can read them.
 
+In production (`ATC_ENV=production`), startup validation rejects:
+
+- Placeholder or trivially guessable keys.
+- Keys shorter than 24 characters.
+- Duplicated keys.
+
+These checks are operator-facing hardening; they do not replace strong key generation or secret management.
+
 ### Passwords and Login Sessions
 
 Passwords are hashed using bcrypt. Password inputs are limited to **72 UTF-8 bytes** to avoid silent bcrypt truncation.
